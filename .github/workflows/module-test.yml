@@ -12,6 +12,6 @@ permissions:
 
 jobs:
   module-test:
-    uses: bumuellp/lights-camera-bum-action/.github/workflows/tofu-test.yml@f3a56d7e2665b172cba490c805e21ad4a5b3fe23  # v1.17.0
+    uses: bumuellp/lights-camera-bum-action/.github/workflows/tofu-test.yml@c492c106db70bdf90ca02a1ad39c9470ae817ab9  # v1.20.0
     with:
       modules-glob: "modules/*"
