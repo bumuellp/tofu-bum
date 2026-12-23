@@ -22,9 +22,15 @@ variable "location" {
 }
 
 variable "user_data" {
-  description = "Cloud-Init user data script"
+  description = "Cloud-Init user data script (at most 32 KiB, the Hetzner limit)"
   type        = string
   default     = ""
+
+  # The limit is in bytes, but length() counts characters. Base64 makes 4 characters out of 3 bytes.
+  validation {
+    condition     = var.user_data == null ? true : floor(length(replace(base64encode(var.user_data), "=", "")) * 3 / 4) <= 32768
+    error_message = "user_data is larger than Hetzner's limit of 32768 bytes. Compress large write_files entries with encoding gz+b64."
+  }
 }
 
 variable "firewall_ids" {
