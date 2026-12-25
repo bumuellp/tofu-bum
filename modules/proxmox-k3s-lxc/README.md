@@ -4,17 +4,34 @@ OpenTofu module wrapping `bpg/proxmox` (`proxmox_virtual_environment_container`)
 
 ## Features
 - **Privileged + Nesting**: Defaults to `unprivileged = false` and `nesting = true` for nested `containerd` and eBPF/Flannel CNI compatibility.
-- **Opt-In GPU Device Passthrough**: Uses `bpg/proxmox` `device_passthrough` blocks (defaults to `[]` for host portability; pass AMD/Intel/NVIDIA device nodes explicitly with `mode = "0660"` and host `gid`).
+- **Opt-In GPU Device Passthrough**: Uses `bpg/proxmox` `device_passthrough` blocks (defaults to `[]` for host portability; pass AMD/Intel/NVIDIA device nodes explicitly with `mode = "0660"` and the `gid` of the group that may use them inside the container).
 - **Host Bind Mounts & Volume Mounts**: Supports both host directory bind mounts (e.g., `/srv/llm-models`) and Proxmox storage volume mounts (`size` + `backup`).
 
 ## Proxmox Host Prerequisites & Post-Provision Note
-- **Authentication (`root@pam`)**: Proxmox's API restricts privileged LXC `features`, `device_passthrough`, and host bind `mount_points` to `root@pam`. Generate a `root@pam` token (`pveum user token add root@pam tofu-token --privsep=0`).
-- **Host Config & Initial Boot**: `bpg/proxmox` does not expose raw LXC AppArmor or `memlock` prlimit directives as schema attributes. Either pass `started = false` on initial apply or restart the container after appending these two lines to `/etc/pve/lxc/<vm_id>.conf` on the Proxmox host:
+- **Authentication (`root@pam` login, not only a token)**: Proxmox allows privileged LXC `features`, `device_passthrough`, and host bind `mount_points` only for a real `root@pam` login. An API token gets `403`, even one of `root@pam` with `--privsep=0`. `bpg/proxmox` 0.117.0 and newer can fetch a short-lived root ticket over SSH for these calls:
+
+```hcl
+provider "proxmox" {
+  endpoint  = var.proxmox_endpoint
+  api_token = var.proxmox_api_token # pveum user token add root@pam tofu-token --privsep=0
+
+  ssh {
+    agent       = true # the key has to be loaded in your ssh-agent
+    username    = "root"
+    root_ticket = true
+  }
+}
+```
+
+- **Host Config & Initial Boot**: `bpg/proxmox` does not expose raw LXC directives as schema attributes. Either pass `started = false` on initial apply or restart the container after appending these three lines to `/etc/pve/lxc/<vm_id>.conf` on the Proxmox host:
 
 ```ini
 lxc.apparmor.profile: unconfined
 lxc.prlimit.memlock: unlimited
+lxc.mount.auto: proc:rw sys:rw
 ```
+
+Without the last line `/proc/sys` stays read-only and K3s stops with `Failed to start ContainerManager: open /proc/sys/kernel/panic: read-only file system`.
 
 > [!CAUTION]
 > **Security Trade-off (`unconfined` AppArmor)**: Combining `unprivileged = false` with `lxc.apparmor.profile: unconfined` disables host-side AppArmor MAC enforcement—root inside the LXC is effectively equivalent to root on the Proxmox host (a trust boundary comparable to bare-metal K3s). Treat the LXC as a single-tenant node and enforce isolation inside Kubernetes (`runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `seccompProfile: RuntimeDefault`, and default-deny `NetworkPolicy`).
@@ -40,9 +57,10 @@ module "k3s_core" {
   ssh_public_keys     = [var.admin_ssh_public_key]
 
   device_passthroughs = [
-    { path = "/dev/kfd", mode = "0660" },
-    { path = "/dev/dri/renderD128", mode = "0660" },
-    { path = "/dev/dri/card0", mode = "0660" },
+    # GIDs inside the container, 993 = render and 44 = video on Debian 13. Without gid the devices belong to root only.
+    { path = "/dev/kfd", gid = 993, mode = "0660" },
+    { path = "/dev/dri/renderD128", gid = 993, mode = "0660" },
+    { path = "/dev/dri/card0", gid = 44, mode = "0660" },
   ]
 
   mount_points = [
@@ -68,7 +86,7 @@ module "k3s_core" {
 | `cpu_cores` | `number` | `4` | CPU cores allocated. |
 | `memory_dedicated_mb` | `number` | `4096` | RAM ceiling in MiB. |
 | `disk_datastore_id` | `string` | `"local-zfs"` | Rootfs datastore ID. |
-| `disk_size_gb` | `number` | `32` | Rootfs size in GiB. |
+| `disk_size_gb` | `number` | `32` | Rootfs size in GiB. Can be increased later in place (bpg/proxmox 0.93.0 and newer); a smaller value recreates the container. |
 | `ipv4_address` | `string` | `"dhcp"` | Static IPv4 CIDR or `"dhcp"`. |
 | `ipv4_gateway` | `string` | `null` | IPv4 gateway (must be `null` for `"dhcp"`). |
 | `device_passthroughs` | `list(object)` | `[]` | Host device nodes passed into LXC (`mode` defaults to `"0660"`). |

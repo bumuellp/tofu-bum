@@ -95,7 +95,7 @@ variable "disk_datastore_id" {
 }
 
 variable "disk_size_gb" {
-  description = "Rootfs disk size in GiB."
+  description = "Rootfs disk size in GiB. Can be increased later in place (bpg/proxmox 0.93.0 and newer); a smaller value recreates the container."
   type        = number
   default     = 32
 
