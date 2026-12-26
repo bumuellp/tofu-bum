@@ -5,7 +5,7 @@ variable "proxmox_endpoint" {
 }
 
 variable "proxmox_api_token" {
-  description = "Proxmox VE API token (root@pam recommended for privileged LXC passthrough)."
+  description = "Proxmox VE API token of root@pam."
   type        = string
   sensitive   = true
   default     = "root@pam!tofu-token=00000000-0000-0000-0000-000000000000"

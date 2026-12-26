@@ -14,9 +14,10 @@ module "k3s_core" {
   ssh_public_keys     = [var.ssh_public_key]
 
   device_passthroughs = [
-    { path = "/dev/kfd", mode = "0660" },
-    { path = "/dev/dri/renderD128", mode = "0660" },
-    { path = "/dev/dri/card0", mode = "0660" },
+    # GIDs inside the container, 993 = render and 44 = video on Debian 13. Without gid the devices belong to root only.
+    { path = "/dev/kfd", gid = 993, mode = "0660" },
+    { path = "/dev/dri/renderD128", gid = 993, mode = "0660" },
+    { path = "/dev/dri/card0", gid = 44, mode = "0660" },
   ]
 
   mount_points = [
