@@ -124,3 +124,45 @@ run "compressed_user_data" {
 
   expect_failures = [var.user_data]
 }
+
+run "encoded_user_data" {
+  command = plan
+
+  variables {
+    user_data = base64encode("#cloud-config\n")
+  }
+
+  expect_failures = [var.user_data]
+}
+
+run "user_data_script" {
+  command = plan
+
+  variables {
+    user_data = "#!/bin/sh\necho hello\n"
+  }
+}
+
+run "user_data_url" {
+  command = plan
+
+  variables {
+    user_data = "https://example.com/setup"
+  }
+}
+
+run "user_data_mime" {
+  command = plan
+
+  variables {
+    user_data = "Content-Type: multipart/mixed; boundary=\"x\"\nMIME-Version: 1.0\n\n--x--\n"
+  }
+}
+
+run "user_data_empty_line" {
+  command = plan
+
+  variables {
+    user_data = "\n"
+  }
+}

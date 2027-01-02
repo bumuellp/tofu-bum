@@ -38,10 +38,14 @@ variable "user_data" {
   type        = string
   default     = ""
 
-  # The server would start, but without its configuration. All gzip files in Base64 start like this.
+  # With Base64, the server would start without its configuration. base64decode() fails for binary
+  # content, but all gzip files start with the same characters.
   validation {
-    condition     = !startswith(coalesce(var.user_data, "-"), "H4sI")
-    error_message = "user_data must not come from base64gzip(), because cloud-init doesn't decode it at UpCloud. Compress large write_files entries with encoding gz+b64 instead."
+    condition = alltrue([
+      for data in [coalesce(try(trimspace(var.user_data), ""), "#")] :
+      !startswith(data, "H4sI") && !can(base64decode(data))
+    ])
+    error_message = "user_data must be plain text, because cloud-init doesn't decode Base64 at UpCloud. Leave out base64encode() and base64gzip(), and set gzip and base64_encode to false in cloudinit_config. Compress large write_files entries with encoding gz+b64."
   }
 }
 
