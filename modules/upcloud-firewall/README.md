@@ -1,6 +1,6 @@
 # `upcloud-firewall` Module
 
-Firewall rules of one [UpCloud](https://upcloud.com) server. Takes the same `rules` as [`hcloud-firewall`](../hcloud-firewall/), and converts them for UpCloud:
+Firewall rules of one [UpCloud](https://upcloud.com) server. Takes the same `rules` as [`hcloud-firewall`](../hcloud-firewall/), plus an optional `source_port`, and converts them for UpCloud:
 
 - Every CIDR becomes a rule of its own, with a start and end address and its address family.
 - The last two rules are the defaults: other incoming traffic is dropped, other outgoing traffic is accepted or dropped (`default_outgoing_action`).
@@ -22,10 +22,11 @@ module "firewall" {
   rules = [
     { direction = "in", protocol = "tcp", port = "443", source_ips = ["0.0.0.0/0", "::/0"], description = "HTTPS" },
 
-    # Answers arrive at a random high port. Only allow the servers that are asked.
+    # Answers come from the port of the service and arrive at a random high port
     {
       direction   = "in"
       protocol    = "udp"
+      source_port = "53"
       port        = "1024-65535"
       source_ips  = ["94.237.127.9/32", "94.237.40.9/32"] # DNS servers of UpCloud, compare with the server
       description = "Answers to DNS"
@@ -33,6 +34,7 @@ module "firewall" {
     {
       direction   = "in"
       protocol    = "udp"
+      source_port = "123"
       port        = "1024-65535"
       source_ips  = ["192.0.2.123/32"] # the NTP server that is configured on the server
       description = "Answers to NTP"
@@ -45,6 +47,8 @@ module "firewall" {
 ```
 
 Some NTP clients send from port 123 instead of a high port. Their answers need `port = "123"`.
+
+Always limit `source_ips` to the servers that are asked. A source port alone is no proof of who sent a packet: anyone can send from port 53.
 
 To limit outgoing traffic, drop it by default and allow what is needed:
 
@@ -60,9 +64,10 @@ To limit outgoing traffic, drop it by default and allow what is needed:
 
 ## Wait for the rules
 
-The rules are only added once the server has started. Until then the defaults of a new server apply, which are incoming `drop` and outgoing `accept` according to UpCloud. This has two consequences:
+The rules are only added once the server has started. What the firewall does without rules isn't verified, UpCloud's documentation isn't clear about it. So be prepared for both:
 
-- Answers to DNS are dropped at first, while cloud-init is already running. Let it wait until names resolve, before it installs packages:
+- **The server may be open in both directions.** Until the rules arrive, and also while they are deleted or replaced, because the provider then sends an empty list first. Services on the server should be safe without the firewall for that time, and `default_outgoing_action = "drop"` doesn't limit anything yet.
+- **Answers to DNS may be dropped**, while cloud-init is already running. Let it wait until names resolve, before it installs packages:
 
   ```yaml
   #cloud-config
@@ -72,7 +77,6 @@ The rules are only added once the server has started. Until then the defaults of
   ```
 
   `bootcmd` runs before packages are installed, and at every start of the server. SSH only starts after it.
-- `default_outgoing_action = "drop"` doesn't limit anything yet.
 
 ## Inputs
 
@@ -89,6 +93,7 @@ Each rule has these fields:
 | `direction` | `in` or `out`. |
 | `protocol` | `tcp`, `udp` or `icmp`. UpCloud doesn't know `gre` and `esp`. |
 | `port` | Destination port for `tcp` and `udp`: `"80"`, `"80-90"` or `"any"`. Not allowed for `icmp`. |
+| `source_port` | Optional source port for `tcp` and `udp`, in the same format. Without it, every port. `hcloud-firewall` doesn't have this field. |
 | `source_ips` | CIDRs, for `in` only. Use `["0.0.0.0/0", "::/0"]` for every address. |
 | `destination_ips` | CIDRs, for `out` only. |
 | `description` | Optional, up to 250 characters. |
@@ -104,8 +109,8 @@ Each rule has these fields:
 - **The rules belong to exactly one server.** Use the module once per server. It replaces all rules of the server, also those that were added elsewhere.
 - **Outgoing rules need `default_outgoing_action = "drop"`.** Hetzner blocks other outgoing traffic as soon as there is one outgoing rule. Here they would have no effect with `accept`, so the module refuses that.
 - **At most 1000 rules per server**, including the two default rules. Each CIDR counts as one.
-- **The rules arrive after the server was created**, see [above](#wait-for-the-rules).
-- **The plan doesn't show every change made outside of OpenTofu.** With version 5.53.0 of the provider, it stays empty when all rules or only the last ones were deleted, or when a default rule got an address family. `tofu apply -replace=module.firewall.upcloud_firewall_rules.this` writes all rules again.
+- **The rules arrive after the server was created**, and are missing for a moment when they are replaced, see [above](#wait-for-the-rules).
+- **The plan doesn't show every change made outside of OpenTofu.** With version 5.53.0 of the provider, it stays empty when all rules or only the last ones were deleted, or when a default rule got an address family. `tofu apply -replace=module.firewall.upcloud_firewall_rules.this` writes all rules again, but deletes them first.
 
 ## Not verified
 
@@ -114,4 +119,4 @@ The module was checked against version 5.53.0 of the provider, but not with a re
 - Whether `icmp` with an IPv6 CIDR covers all of ICMPv6, and whether IPv6 works without such a rule. Allow `icmp` from `::/0` when the server uses IPv6.
 - Whether answers to incoming TCP connections get through with `default_outgoing_action = "drop"`. UpCloud only describes answers to outgoing ones.
 - Whether UpCloud returns IPv6 addresses in the same notation. If not, every plan shows a change.
-- What applies between the deletion of the rules and the deletion of the server.
+- What the firewall does without rules: before they arrive, while they are replaced, and between their deletion and the deletion of the server. Expect that everything is open.

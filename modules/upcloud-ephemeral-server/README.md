@@ -3,7 +3,7 @@
 Creates an [UpCloud](https://upcloud.com) server from a public or custom template, configured with cloud-init. Counterpart of [`hcloud-ephemeral-server`](../hcloud-ephemeral-server/).
 
 - The metadata service is always on, because templates with cloud-init don't work without it.
-- The firewall is on by default. Its rules come from [`upcloud-firewall`](../upcloud-firewall/). Without them, a new server drops all incoming traffic and accepts all outgoing traffic, [says UpCloud](https://upcloud.com/docs/products/networking/firewall/).
+- The firewall is on by default. Its rules come from [`upcloud-firewall`](../upcloud-firewall/). What applies without rules isn't verified, so expect that the server is open in both directions until they arrive.
 - No password is created or sent. Use `ssh_keys` or `user_data` for access.
 - The server has one public IPv4 and one public IPv6 address.
 - The disk belongs to the server and is deleted with it.
@@ -42,6 +42,7 @@ module "firewall" {
     {
       direction   = "in"
       protocol    = "udp"
+      source_port = "53"
       port        = "1024-65535"
       source_ips  = ["94.237.127.9/32", "94.237.40.9/32"] # DNS servers of UpCloud, compare with the server
       description = "Answers to DNS"
@@ -89,3 +90,4 @@ The rules arrive when cloud-init is already running. If it installs packages or 
 The module was checked against version 5.53.0 of the provider, but not with a real account.
 
 - The largest `user_data` that UpCloud accepts isn't documented, so the module doesn't check the size.
+- What the firewall does without rules, see [`upcloud-firewall`](../upcloud-firewall/README.md#wait-for-the-rules).
