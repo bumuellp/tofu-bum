@@ -10,10 +10,10 @@ output "name" {
 
 output "ipv4_address" {
   description = "Public IPv4 address of the server"
-  value       = upcloud_server.this.network_interface[0].ip_address
+  value       = one([for interface in upcloud_server.this.network_interface : interface.ip_address if interface.ip_address_family == "IPv4"])
 }
 
 output "ipv6_address" {
   description = "Public IPv6 address of the server"
-  value       = upcloud_server.this.network_interface[1].ip_address
+  value       = one([for interface in upcloud_server.this.network_interface : interface.ip_address if interface.ip_address_family == "IPv6"])
 }

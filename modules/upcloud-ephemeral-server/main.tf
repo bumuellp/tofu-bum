@@ -21,7 +21,6 @@ resource "upcloud_server" "this" {
     password_delivery = "none"
   }
 
-  # The outputs depend on this order
   network_interface {
     type              = "public"
     ip_address_family = "IPv4"
