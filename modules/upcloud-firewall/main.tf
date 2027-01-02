@@ -17,14 +17,9 @@ locals {
     ]
   ])
 
-  default_actions = {
-    in  = "drop"
-    out = var.default_outgoing_action
-  }
-
   default_rules = [
-    for direction, action in local.default_actions : {
-      action       = action
+    for direction in ["in", "out"] : {
+      action       = direction == "in" ? "drop" : var.default_outgoing_action
       direction    = direction
       protocol     = ""
       description  = "Default"

@@ -44,7 +44,7 @@ module "firewall" {
       protocol    = "udp"
       source_port = "53"
       port        = "1024-65535"
-      source_ips  = ["94.237.127.9/32", "94.237.40.9/32"] # DNS servers of UpCloud, compare with the server
+      source_ips  = ["94.237.127.9/32", "94.237.40.9/32", "2a04:3540:53::1/128", "2a04:3544:53::1/128"] # DNS servers of UpCloud, compare with the server
       description = "Answers to DNS"
     },
   ]
@@ -59,7 +59,7 @@ The rules arrive when cloud-init is already running. If it installs packages or 
 | :--- | :--- | :--- |
 | `name` | Hostname and title of the server. | required |
 | `plan` | Server plan (`upctl server plans`). | `"PREMIUM-1xCPU-1GB"` |
-| `template` | UUID of a public or custom template, or the name of a public one (`upctl storage list --template`). | `"Ubuntu Server 24.04 LTS (Noble Numbat)"` |
+| `template` | UUID of a public or custom template, or the name of a public one (`upctl storage list --template`, public ones also need `--public`). | `"Ubuntu Server 24.04 LTS (Noble Numbat)"` |
 | `zone` | Zone (`upctl zone list`). | `"de-fra1"` |
 | `disk_size` | Size of the disk in GB (10 to 2048). `null` leaves it to UpCloud. | `null` |
 | `disk_tier` | Storage tier of the disk, e.g. `maxiops`, `standard` or `hdd`. `null` leaves it to UpCloud. | `null` |

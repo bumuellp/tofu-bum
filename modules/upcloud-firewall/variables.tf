@@ -38,18 +38,12 @@ variable "rules" {
   }
 
   # cidrhost() ignores host bits, so 192.0.2.7/24 would open more than its author may have meant.
-  # The message names the first wrong address, without revealing sensitive ones. It is also built when
-  # all are right, and then needs the "-".
   validation {
     condition = alltrue([
       for cidr in flatten([for rule in var.rules : concat(rule.source_ips, rule.destination_ips)]) :
       try(cidrhost(cidr, 0) == cidrhost("${split("/", cidr)[0]}/${strcontains(cidr, ":") ? 128 : 32}", 0), false)
     ])
-    error_message = "Every address must be a CIDR that starts at its first address, e.g. 192.0.2.0/24, 192.0.2.7/32 or 2001:db8::/32. Wrong: ${coalesce(concat([
-      for cidr in flatten([for rule in var.rules : concat(rule.source_ips, rule.destination_ips)]) :
-      nonsensitive(try(cidrhost(cidr, 0) == cidrhost("${split("/", cidr)[0]}/${strcontains(cidr, ":") ? 128 : 32}", 0), false)) ?
-      null : nonsensitive(issensitive(cidr) ? "a sensitive value" : jsonencode(cidr))
-    ], ["-"])...)}"
+    error_message = "Every address must be a CIDR that starts at its first address, e.g. 192.0.2.0/24, 192.0.2.7/32 or 2001:db8::/32."
   }
 
   # cidrhost() returns these as IPv4 addresses, which don't fit to the family of the rule

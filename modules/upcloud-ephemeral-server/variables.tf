@@ -10,7 +10,7 @@ variable "plan" {
 }
 
 variable "template" {
-  description = "UUID of a public or custom template, or the name of a public one (list them with `upctl storage list --template`)"
+  description = "UUID of a public or custom template, or the name of a public one (list them with `upctl storage list --template`, public ones also need `--public`)"
   type        = string
   default     = "Ubuntu Server 24.04 LTS (Noble Numbat)"
 }

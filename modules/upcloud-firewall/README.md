@@ -4,7 +4,7 @@ Firewall rules of one [UpCloud](https://upcloud.com) server. Takes the same `rul
 
 - Every CIDR becomes a rule of its own, with a start and end address and its address family.
 - The last two rules are the defaults: other incoming traffic is dropped, other outgoing traffic is accepted or dropped (`default_outgoing_action`).
-- Mistakes stop the plan, so that no rule gets lost or opens more than expected.
+- Wrong values stop the plan, so that no rule gets lost or opens more than expected. But OpenTofu ignores misspelled field names, and without its `source_port` a rule allows more. So look at the plan.
 
 The firewall has to be on at the server, which is the default of [`upcloud-ephemeral-server`](../upcloud-ephemeral-server/). It filters the public and utility network, but not private networks.
 
@@ -28,7 +28,7 @@ module "firewall" {
       protocol    = "udp"
       source_port = "53"
       port        = "1024-65535"
-      source_ips  = ["94.237.127.9/32", "94.237.40.9/32"] # DNS servers of UpCloud, compare with the server
+      source_ips  = ["94.237.127.9/32", "94.237.40.9/32", "2a04:3540:53::1/128", "2a04:3544:53::1/128"] # DNS servers of UpCloud, compare with the server
       description = "Answers to DNS"
     },
     {
@@ -56,7 +56,8 @@ To limit outgoing traffic, drop it by default and allow what is needed:
   default_outgoing_action = "drop"
 
   rules = [
-    { direction = "out", protocol = "udp", port = "53", destination_ips = ["94.237.127.9/32", "94.237.40.9/32"], description = "DNS" },
+    { direction = "out", protocol = "udp", port = "53", destination_ips = ["94.237.127.9/32", "94.237.40.9/32", "2a04:3540:53::1/128", "2a04:3544:53::1/128"], description = "DNS" },
+    { direction = "out", protocol = "tcp", port = "53", destination_ips = ["94.237.127.9/32", "94.237.40.9/32", "2a04:3540:53::1/128", "2a04:3544:53::1/128"], description = "DNS, for long answers" },
     { direction = "out", protocol = "tcp", port = "443", destination_ips = ["0.0.0.0/0", "::/0"], description = "HTTPS" },
     # ... and the incoming rules from above
   ]
