@@ -9,6 +9,7 @@ variable "rules" {
     direction       = string
     protocol        = string
     port            = optional(string)
+    source_port     = optional(string)
     source_ips      = optional(list(string), [])
     destination_ips = optional(list(string), [])
     description     = optional(string, "")
@@ -36,13 +37,19 @@ variable "rules" {
     error_message = "Rules with direction \"in\" need source_ips and no destination_ips, and the other way round for \"out\". Use [\"0.0.0.0/0\", \"::/0\"] for every address."
   }
 
-  # cidrhost() ignores host bits, so 192.0.2.7/24 would open more than its author may have meant
+  # cidrhost() ignores host bits, so 192.0.2.7/24 would open more than its author may have meant.
+  # The message names the first wrong address, without revealing sensitive ones. It is also built when
+  # all are right, and then needs the "-".
   validation {
     condition = alltrue([
       for cidr in flatten([for rule in var.rules : concat(rule.source_ips, rule.destination_ips)]) :
       try(cidrhost(cidr, 0) == cidrhost("${split("/", cidr)[0]}/${strcontains(cidr, ":") ? 128 : 32}", 0), false)
     ])
-    error_message = "Every address must be a CIDR that starts at its first address, e.g. 192.0.2.0/24, 192.0.2.7/32 or 2001:db8::/32."
+    error_message = "Every address must be a CIDR that starts at its first address, e.g. 192.0.2.0/24, 192.0.2.7/32 or 2001:db8::/32. Wrong: ${coalesce(concat([
+      for cidr in flatten([for rule in var.rules : concat(rule.source_ips, rule.destination_ips)]) :
+      nonsensitive(try(cidrhost(cidr, 0) == cidrhost("${split("/", cidr)[0]}/${strcontains(cidr, ":") ? 128 : 32}", 0), false)) ?
+      null : nonsensitive(issensitive(cidr) ? "a sensitive value" : jsonencode(cidr))
+    ], ["-"])...)}"
   }
 
   # cidrhost() returns these as IPv4 addresses, which don't fit to the family of the rule
@@ -57,20 +64,22 @@ variable "rules" {
 
   validation {
     condition = alltrue([
-      for rule in var.rules : rule.port == "any" || try(
-        can(regex("^[1-9][0-9]*(-[1-9][0-9]*)?$", rule.port)) &&
-        tonumber(split("-", rule.port)[0]) <= tonumber(reverse(split("-", rule.port))[0]) &&
-        tonumber(reverse(split("-", rule.port))[0]) <= 65535,
+      for port in flatten([
+        for rule in var.rules : [rule.port, rule.source_port == null ? "any" : rule.source_port] if rule.protocol != "icmp"
+      ]) :
+      port == "any" || try(
+        can(regex("^[1-9][0-9]*(-[1-9][0-9]*)?$", port)) &&
+        tonumber(split("-", port)[0]) <= tonumber(reverse(split("-", port))[0]) &&
+        tonumber(reverse(split("-", port))[0]) <= 65535,
         false
       )
-      if rule.protocol != "icmp"
     ])
-    error_message = "Rules for tcp and udp need a port: a number from 1 to 65535 (\"80\"), a range (\"80-90\"), or \"any\"."
+    error_message = "Rules for tcp and udp need a port, and may have a source_port: a number from 1 to 65535 (\"80\"), a range (\"80-90\"), or \"any\"."
   }
 
   validation {
-    condition     = alltrue([for rule in var.rules : rule.port == null if rule.protocol == "icmp"])
-    error_message = "Rules for icmp must not have a port."
+    condition     = alltrue([for rule in var.rules : rule.port == null && rule.source_port == null if rule.protocol == "icmp"])
+    error_message = "Rules for icmp must not have a port or source_port."
   }
 
   validation {

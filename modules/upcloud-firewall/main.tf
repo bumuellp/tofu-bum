@@ -9,11 +9,10 @@ locals {
         description = rule.description
         family      = strcontains(cidr, ":") ? "IPv6" : "IPv4"
 
-        # Empty means every address of the family, or every port
-        address_start = endswith(cidr, "/0") ? "" : cidrhost(cidr, 0)
-        address_end   = endswith(cidr, "/0") ? "" : cidrhost(cidr, -1)
-        port_start    = rule.port == null || rule.port == "any" ? "" : split("-", rule.port)[0]
-        port_end      = rule.port == null || rule.port == "any" ? "" : reverse(split("-", rule.port))[0]
+        # Start and end. Empty means every address of the family, or every port
+        addresses    = endswith(cidr, "/0") ? ["", ""] : [cidrhost(cidr, 0), cidrhost(cidr, -1)]
+        ports        = coalesce(rule.port, "any") == "any" ? ["", ""] : [split("-", rule.port)[0], reverse(split("-", rule.port))[0]]
+        source_ports = coalesce(rule.source_port, "any") == "any" ? ["", ""] : [split("-", rule.source_port)[0], reverse(split("-", rule.source_port))[0]]
       }
     ]
   ])
@@ -25,15 +24,14 @@ locals {
 
   default_rules = [
     for direction, action in local.default_actions : {
-      action        = action
-      direction     = direction
-      protocol      = ""
-      description   = "Default"
-      family        = null # the provider doesn't accept an empty one
-      address_start = ""
-      address_end   = ""
-      port_start    = ""
-      port_end      = ""
+      action       = action
+      direction    = direction
+      protocol     = ""
+      description  = "Default"
+      family       = null # the provider doesn't accept an empty one
+      addresses    = ["", ""]
+      ports        = ["", ""]
+      source_ports = ["", ""]
     }
   ]
 }
@@ -54,14 +52,14 @@ resource "upcloud_firewall_rules" "this" {
       family                    = firewall_rule.value.family
       protocol                  = firewall_rule.value.protocol
       icmp_type                 = ""
-      source_address_start      = firewall_rule.value.direction == "in" ? firewall_rule.value.address_start : ""
-      source_address_end        = firewall_rule.value.direction == "in" ? firewall_rule.value.address_end : ""
-      source_port_start         = ""
-      source_port_end           = ""
-      destination_address_start = firewall_rule.value.direction == "out" ? firewall_rule.value.address_start : ""
-      destination_address_end   = firewall_rule.value.direction == "out" ? firewall_rule.value.address_end : ""
-      destination_port_start    = firewall_rule.value.port_start
-      destination_port_end      = firewall_rule.value.port_end
+      source_address_start      = firewall_rule.value.direction == "in" ? firewall_rule.value.addresses[0] : ""
+      source_address_end        = firewall_rule.value.direction == "in" ? firewall_rule.value.addresses[1] : ""
+      source_port_start         = firewall_rule.value.source_ports[0]
+      source_port_end           = firewall_rule.value.source_ports[1]
+      destination_address_start = firewall_rule.value.direction == "out" ? firewall_rule.value.addresses[0] : ""
+      destination_address_end   = firewall_rule.value.direction == "out" ? firewall_rule.value.addresses[1] : ""
+      destination_port_start    = firewall_rule.value.ports[0]
+      destination_port_end      = firewall_rule.value.ports[1]
       comment                   = firewall_rule.value.description
     }
   }

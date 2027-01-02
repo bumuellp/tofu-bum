@@ -36,30 +36,35 @@ run "one_rule_per_cidr_in_order" {
       { direction = "in", protocol = "udp", port = "80-90", source_ips = ["192.0.2.0/25", "2001:DB8::/32"] },
       { direction = "in", protocol = "tcp", port = "any", source_ips = ["198.51.100.7/32", "2001:db8::7/128"] },
       { direction = "in", protocol = "icmp", source_ips = ["10.0.0.0/8"] },
+      { direction = "in", protocol = "udp", port = "1024-65535", source_port = "53", source_ips = ["192.0.2.53/32"] },
+      { direction = "in", protocol = "udp", port = "any", source_port = "100-200", source_ips = ["192.0.2.53/32"] },
     ]
   }
 
   assert {
     condition = [
-      for rule in slice(upcloud_firewall_rules.this.firewall_rule, 0, 7) : join(" ", [
+      for rule in slice(upcloud_firewall_rules.this.firewall_rule, 0, 9) : join(" ", [
         rule.action, rule.direction, rule.family, rule.protocol,
         "${rule.source_address_start}-${rule.source_address_end}",
+        "${rule.source_port_start}-${rule.source_port_end}",
         "${rule.destination_port_start}-${rule.destination_port_end}",
       ])
       ] == [
-      "accept in IPv4 tcp - 443-443",
-      "accept in IPv6 tcp - 443-443",
-      "accept in IPv4 udp 192.0.2.0-192.0.2.127 80-90",
-      "accept in IPv6 udp 2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff 80-90",
-      "accept in IPv4 tcp 198.51.100.7-198.51.100.7 -",
-      "accept in IPv6 tcp 2001:db8::7-2001:db8::7 -",
-      "accept in IPv4 icmp 10.0.0.0-10.255.255.255 -",
+      "accept in IPv4 tcp - - 443-443",
+      "accept in IPv6 tcp - - 443-443",
+      "accept in IPv4 udp 192.0.2.0-192.0.2.127 - 80-90",
+      "accept in IPv6 udp 2001:db8::-2001:db8:ffff:ffff:ffff:ffff:ffff:ffff - 80-90",
+      "accept in IPv4 tcp 198.51.100.7-198.51.100.7 - -",
+      "accept in IPv6 tcp 2001:db8::7-2001:db8::7 - -",
+      "accept in IPv4 icmp 10.0.0.0-10.255.255.255 - -",
+      "accept in IPv4 udp 192.0.2.53-192.0.2.53 53-53 1024-65535",
+      "accept in IPv4 udp 192.0.2.53-192.0.2.53 100-200 -",
     ]
     error_message = "Wrong conversion: ${jsonencode(upcloud_firewall_rules.this.firewall_rule)}"
   }
 
   assert {
-    condition     = alltrue([for rule in slice(upcloud_firewall_rules.this.firewall_rule, 0, 7) : rule.destination_address_start == "" && rule.destination_address_end == ""])
+    condition     = alltrue([for rule in slice(upcloud_firewall_rules.this.firewall_rule, 0, 9) : rule.destination_address_start == "" && rule.destination_address_end == ""])
     error_message = "Incoming rules must not limit the destination"
   }
 
@@ -69,7 +74,7 @@ run "one_rule_per_cidr_in_order" {
   }
 
   assert {
-    condition     = [for rule in slice(upcloud_firewall_rules.this.firewall_rule, 7, 9) : "${rule.direction} ${rule.action}"] == ["in drop", "out accept"] && length(upcloud_firewall_rules.this.firewall_rule) == 9
+    condition     = [for rule in slice(upcloud_firewall_rules.this.firewall_rule, 9, 11) : "${rule.direction} ${rule.action}"] == ["in drop", "out accept"] && length(upcloud_firewall_rules.this.firewall_rule) == 11
     error_message = "The default rules must be the last ones"
   }
 }
@@ -124,11 +129,12 @@ run "too_many_rules" {
   expect_failures = [var.rules]
 }
 
+# An unknown direction counts as outgoing in the other checks, so only the direction is wrong here
 run "unknown_direction" {
   command = plan
 
   variables {
-    rules = [{ direction = "IN", protocol = "tcp", port = "22", source_ips = ["192.0.2.0/24"] }]
+    rules = [{ direction = "IN", protocol = "tcp", port = "22", destination_ips = ["192.0.2.0/24"] }]
   }
 
   expect_failures = [var.rules]
@@ -138,7 +144,7 @@ run "unknown_protocol" {
   command = plan
 
   variables {
-    rules = [{ direction = "in", protocol = "gre", source_ips = ["192.0.2.0/24"] }]
+    rules = [{ direction = "in", protocol = "gre", port = "any", source_ips = ["192.0.2.0/24"] }]
   }
 
   expect_failures = [var.rules]
@@ -279,6 +285,26 @@ run "icmp_with_port" {
 
   variables {
     rules = [{ direction = "in", protocol = "icmp", port = "any", source_ips = ["192.0.2.0/24"] }]
+  }
+
+  expect_failures = [var.rules]
+}
+
+run "invalid_source_port" {
+  command = plan
+
+  variables {
+    rules = [{ direction = "in", protocol = "udp", port = "any", source_port = "0", source_ips = ["192.0.2.0/24"] }]
+  }
+
+  expect_failures = [var.rules]
+}
+
+run "icmp_with_source_port" {
+  command = plan
+
+  variables {
+    rules = [{ direction = "in", protocol = "icmp", source_port = "any", source_ips = ["192.0.2.0/24"] }]
   }
 
   expect_failures = [var.rules]
