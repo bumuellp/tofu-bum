@@ -12,6 +12,7 @@ Production-grade, reusable [OpenTofu](https://opentofu.org) and Terraform module
 | **[`modules/hcloud-firewall`](modules/hcloud-firewall/)** | Dynamic Hetzner Cloud firewall rule generator with protocol and port filtering. | [Docs](modules/hcloud-firewall/) |
 | **[`modules/hcloud-ephemeral-server`](modules/hcloud-ephemeral-server/)** | Ephemeral server compute provisioner with automatic volume attachment and cloud-init injection. | [Docs](modules/hcloud-ephemeral-server/) |
 | **[`modules/upcloud-ephemeral-server`](modules/upcloud-ephemeral-server/)** | Ephemeral UpCloud server from a public or custom template, with cloud-init and the firewall on by default. | [Docs](modules/upcloud-ephemeral-server/) |
+| **[`modules/upcloud-firewall`](modules/upcloud-firewall/)** | Firewall rules of one UpCloud server, with the same rule definitions as `hcloud-firewall`. | [Docs](modules/upcloud-firewall/) |
 | **[`modules/proxmox-k3s-lxc`](modules/proxmox-k3s-lxc/)** | Privileged Proxmox VE LXC provisioner for K3s with native GPU `device_passthrough` and host bind mounts. | [Docs](modules/proxmox-k3s-lxc/) |
 | **[`modules/packer-image-hash`](modules/packer-image-hash/)** | Hash of everything that a Packer image is built from, so that servers never start from an outdated image. | [Docs](modules/packer-image-hash/) |
 
