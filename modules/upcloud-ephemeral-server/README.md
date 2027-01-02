@@ -37,11 +37,20 @@ module "firewall" {
   server_id = module.server.id
   rules = [
     { direction = "in", protocol = "tcp", port = "22", source_ips = ["192.0.2.0/24"], description = "SSH" },
+
+    # Without answers to DNS, cloud-init can't install packages
+    {
+      direction   = "in"
+      protocol    = "udp"
+      port        = "1024-65535"
+      source_ips  = ["94.237.127.9/32", "94.237.40.9/32"] # DNS servers of UpCloud, compare with the server
+      description = "Answers to DNS"
+    },
   ]
 }
 ```
 
-The firewall module also shows the rules that answers to DNS and NTP need.
+The rules arrive when cloud-init is already running. If it installs packages or uses names in another way, let it [wait for them](../upcloud-firewall/README.md#wait-for-the-rules). The firewall module also shows the rules for NTP and ping.
 
 ## Inputs
 
@@ -72,7 +81,7 @@ The firewall module also shows the rules that answers to DNS and NTP need.
 - **Changes that replace the server**, and delete its disk: `user_data`, `ssh_keys`, `template`, `zone` and `disk_tier`. A new `plan` or `disk_size` only stops and starts it. The module doesn't grow the file system, cloud-init may do that at the next start.
 - **Custom templates belong to one zone.** Packer can copy them to others with `clone_zones`. The copies have the same name, so use the UUID of the one in your zone.
 - **Custom templates need cloud-init inside**, see [packer-plugin-upcloud#18](https://github.com/UpCloudLtd/packer-plugin-upcloud/issues/18).
-- **`user_data` can't be compressed as a whole.** cloud-init decodes Base64 at Hetzner, but not at UpCloud (read in the code of cloud-init 25.1.4), so the module refuses the result of `base64gzip()`. Compressed `write_files` entries (`encoding: gz+b64`) work.
+- **`user_data` has to be plain text.** cloud-init decodes Base64 at Hetzner, but not at UpCloud (read in the code of cloud-init 25.1.4). So the module refuses the results of `base64encode()` and `base64gzip()`. The data source `cloudinit_config` needs `gzip = false` and `base64_encode = false`. Compressed `write_files` entries (`encoding: gz+b64`) work.
 - **A `user_data` that is only a URL** is not the configuration itself. UpCloud loads the script from there.
 
 ## Not verified

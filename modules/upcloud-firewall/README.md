@@ -58,6 +58,22 @@ To limit outgoing traffic, drop it by default and allow what is needed:
   ]
 ```
 
+## Wait for the rules
+
+The rules are only added once the server has started. Until then the defaults of a new server apply, which are incoming `drop` and outgoing `accept` according to UpCloud. This has two consequences:
+
+- Answers to DNS are dropped at first, while cloud-init is already running. Let it wait until names resolve, before it installs packages:
+
+  ```yaml
+  #cloud-config
+  bootcmd:
+    # At most 5 minutes. After that, cloud-init reports an error and carries on.
+    - timeout 300 sh -c 'until getent hosts archive.ubuntu.com; do sleep 5; done'
+  ```
+
+  `bootcmd` runs before packages are installed, and at every start of the server. SSH only starts after it.
+- `default_outgoing_action = "drop"` doesn't limit anything yet.
+
 ## Inputs
 
 | Name | Description | Default |
@@ -88,7 +104,8 @@ Each rule has these fields:
 - **The rules belong to exactly one server.** Use the module once per server. It replaces all rules of the server, also those that were added elsewhere.
 - **Outgoing rules need `default_outgoing_action = "drop"`.** Hetzner blocks other outgoing traffic as soon as there is one outgoing rule. Here they would have no effect with `accept`, so the module refuses that.
 - **At most 1000 rules per server**, including the two default rules. Each CIDR counts as one.
-- **The rules arrive after the server was created.** Until then the defaults of a new server apply, which are incoming `drop` and outgoing `accept` according to UpCloud. Don't rely on `default_outgoing_action = "drop"` during the first minutes.
+- **The rules arrive after the server was created**, see [above](#wait-for-the-rules).
+- **The plan doesn't show every change made outside of OpenTofu.** With version 5.53.0 of the provider, it stays empty when all rules or only the last ones were deleted, or when a default rule got an address family. `tofu apply -replace=module.firewall.upcloud_firewall_rules.this` writes all rules again.
 
 ## Not verified
 
